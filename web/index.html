@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>MonadCharge</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <h1>MonadCharge</h1>
+        <span class="tag">Plug &amp; Charge uyumlu teminat ve ödeme katmanı</span>
+      </div>
+      <div class="meta">
+        <span id="net" class="pill"></span>
+        <a id="contract" class="mono" target="_blank" rel="noopener"></a>
+      </div>
+    </header>
+
+    <section class="top">
+      <article class="card offer" id="offer1">
+        <h2>Operatör 1 teklifi</h2>
+        <dl></dl>
+        <p class="verdict muted">Bekleniyor</p>
+      </article>
+      <article class="card offer" id="offer2">
+        <h2>Operatör 2 teklifi</h2>
+        <dl></dl>
+        <p class="verdict muted">Bekleniyor</p>
+      </article>
+      <article class="card" id="policy">
+        <h2>Filo politikası <span class="hint">(filo, araç) çiftine bağlı</span></h2>
+        <dl></dl>
+      </article>
+    </section>
+
+    <section class="middle">
+      <article class="card" id="escrow">
+        <h2>Teminat</h2>
+        <div class="bar" id="escrowBar">
+          <span class="seg paid"></span><span class="seg locked"></span>
+        </div>
+        <dl></dl>
+      </article>
+
+      <article class="card meter">
+        <div class="meter-head">
+          <h2>Canlı sayaç</h2>
+          <span class="sim">Simüle istasyon</span>
+        </div>
+        <div class="wh"><span id="wh">0</span><small> Wh</small></div>
+        <div class="state" id="chargeState">Hazır</div>
+        <div class="gauge-label">
+          <span>Son ortak fişten sonra imzasız enerji</span>
+          <span id="unsignedLabel">0 / 0 Wh</span>
+        </div>
+        <div class="gauge"><span id="unsignedFill"></span><i id="unsignedBound"></i></div>
+        <dl class="row3">
+          <div><dt>Son ortak fiş</dt><dd id="jointWh">0 Wh</dd></div>
+          <div><dt>Zincirde mahsup</dt><dd id="settledWh">0 Wh</dd></div>
+          <div><dt>Mod</dt><dd id="modeLabel">–</dd></div>
+        </dl>
+        <div class="controls">
+          <button id="runB" class="primary">Başlat · eşik modu (B)</button>
+          <button id="runA">Başlat · her fiş (A)</button>
+          <button id="cut" class="danger" disabled>Araç imzasını kes</button>
+        </div>
+      </article>
+
+      <article class="card" id="sigs">
+        <h2>İmzalar</h2>
+        <div class="sig"><span class="dot" id="dotStation"></span><div><b>İstasyon sayacı</b><small>Simüle istasyon · EIP-712 MeterReading</small></div></div>
+        <div class="sig"><span class="dot" id="dotVehicle"></span><div><b>Araç (ajan)</b><small id="vehicleNote">Aynı fişi imzalar</small></div></div>
+        <ol id="receipts"></ol>
+      </article>
+    </section>
+
+    <section class="card" id="closing" hidden>
+      <h2>Tek taraflı tahsilat</h2>
+      <div class="closing-row">
+        <div><div class="big" id="countdown">–</div><small id="windowLabel"></small></div>
+        <p id="closingText"></p>
+      </div>
+      <p class="muted" id="prevDemo"></p>
+    </section>
+
+    <section class="bottom">
+      <article class="card" id="txs">
+        <h2>Zincir işlemleri <span class="hint">makbuz süresi · ücret = gas limiti × efektif gas fiyatı</span></h2>
+        <table>
+          <thead><tr><th>İşlem</th><th>Gönderen</th><th>Makbuz</th><th>Kesinleşme</th><th>Ücret (MON)</th><th></th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </article>
+      <article class="card" id="compare">
+        <h2>Mahsup modları <span class="hint" id="benchSrc"></span></h2>
+        <div id="compareBody" class="muted">Benchmark sonucu yok: npm run bench</div>
+      </article>
+    </section>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

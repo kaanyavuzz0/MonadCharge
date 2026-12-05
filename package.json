@@ -6,7 +6,15 @@
     "build": "forge build",
     "test": "forge test -vv",
     "typecheck": "tsc --noEmit",
-    "check:rpc": "tsx client/check-rpc.ts"
+    "check:rpc": "tsx client/check-rpc.ts",
+    "abi": "forge build && tsx scripts/export-abi.ts",
+    "anvil": "anvil --chain-id 31337",
+    "wallets": "tsx scripts/wallets.ts",
+    "fund": "tsx scripts/fund.ts",
+    "deploy": "tsx scripts/deploy.ts",
+    "setup": "tsx scripts/setup.ts",
+    "bench": "tsx bench/run.ts",
+    "demo": "tsx web/server.ts"
   },
   "license": "MIT",
   "dependencies": {

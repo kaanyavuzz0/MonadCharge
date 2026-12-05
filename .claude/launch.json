@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "demo-local",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": ["tsx", "web/server.ts", "--network", "local"],
+      "port": 5173
+    },
+    {
+      "name": "demo-testnet",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": ["tsx", "web/server.ts", "--network", "testnet"],
+      "port": 5173
+    }
+  ]
+}

@@ -22,3 +22,8 @@ Thumbs.db
 desktop.ini
 .vscode/
 .idea/
+
+# Yerel Anvil dağıtımı ve demo koşuları (her seferinde yeniden üretilir)
+deployments/31337.json
+bench/results/local-*.json
+bench/results/demo-local-latest.json

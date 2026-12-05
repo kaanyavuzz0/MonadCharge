@@ -48,7 +48,11 @@ npm run check:rpc          # RPC'nin chain ID 10143 döndürdüğünü doğrular
 | `src/` | Solidity kontratı |
 | `test/` | Foundry testleri |
 | `script/` | Foundry dağıtım betiği |
-| `client/` | TypeScript + viem istemcisi |
+| `client/` | TypeScript + viem istemcisi: EIP-712 imzaları, ölçümlü işlem gönderici, sayaç izi, senaryo motoru |
+| `scripts/` | Cüzdan, fonlama, dağıtım ve kurulum betikleri |
+| `bench/` | Benchmark koşucusu ve sonuçları (`bench/results/`) |
+| `web/` | Tek ekran demo (Node sunucusu + Vite) |
+| `deployments/` | Dağıtım kayıtları (`<chainId>.json`) |
 | `docs/` | Ölçüm ve kanıt kayıtları |
 
 Başlangıç test sonuçları: [docs/baseline-tests.md](docs/baseline-tests.md)
@@ -94,3 +98,47 @@ Başlangıç test sonuçları: [docs/baseline-tests.md](docs/baseline-tests.md)
 | Zincire yazılmamış güncel ortak fişin tahsili | `test_OperatorCollectsUnsubmittedReceiptAfterVehicleStopsSigning`, `test_NewerUnsubmittedReceiptProcessedInDisputeWindow` |
 | Süre dolmadan iade yok; tek seferlik çekim ve iade | `test_Revert_RefundBeforeWindowEnds`, `test_RefundOnlyOnce`, `test_WithdrawCreditOnlyOnce` |
 | Toplam bakiyenin korunması | `testFuzz_ConservationAcrossClosurePaths`, `Invariants.t.sol` (`invariant_BalanceConserved`, `invariant_SessionBounds`) |
+
+## Web demosu ve benchmark (aşama 5)
+
+### Yerelde (Anvil)
+
+```bash
+npm run anvil                                  # ayrı terminalde
+npm run deploy -- --network local
+npm run setup  -- --network local
+npm run bench  -- --network local              # bench/results/latest-local.{json,md}
+npm run demo   -- --network local              # http://localhost:5173
+```
+
+### Monad Testnet
+
+```bash
+cp .env.example .env                           # DEPLOYER_PRIVATE_KEY: testnet MON ile fonlanmış TEST cüzdanı
+npm run wallets                                # eksik rol anahtarlarını üretip .env'e yazar
+npm run fund   -- --network testnet            # rol cüzdanlarına gas gönderir
+npm run deploy -- --network testnet            # deployments/10143.json
+npm run setup  -- --network testnet
+npm run bench  -- --network testnet            # bench/results/latest-testnet.{json,md}
+npm run demo   -- --network testnet
+```
+
+Anahtarlar yalnızca Node sürecinde (`.env`) kalır. Tarayıcı olayları SSE ile alır ve yalnızca "başlat" ve "kes" komutlarını gönderir. Betikler RPC'nin chain ID'sini kontrol eder; 10143 veya 31337 dışındaki bir zincirde işlem göndermez.
+
+### Ekran
+
+- **Üst:** Operatör 1 ve Operatör 2'nin imzalı teklifleri ile filo politikası. Operatör 2'nin teklifi gerçek kontrata `eth_call` ile denenir ve `PriceAbovePolicy` ile reddedilir; bu deneme zincire işlem yazmaz.
+- **Orta:** Teminat çubuğu (mahsup edilen / kilitli / iade), canlı Wh sayacı, son ortak fişten sonraki imzasız Wh göstergesi ve istasyon ile araç imza ışıkları. **Simüle istasyon** etiketi ekranda görünür.
+- **Kırmızı "Araç imzasını kes" düğmesi:** Araç bir sonraki fişten itibaren imzalamaz. İstasyon, imza zaman aşımı (400 ms) ve kesme gecikmesi (200 ms) dolunca durur. Durma, imzasız enerji 60 Wh sınırına ulaştığında daha erken de olabilir.
+- **Alt:** Her zincir işlemi makbuz süresi, kesinleşme süresi, ücret ve MonadScan bağlantısıyla listelenir. Yanında iki mahsup modunun benchmark karşılaştırması ve Ethereum L1 modeli yer alır.
+
+### Ölçüm yöntemi
+
+- **Aynı iz, aynı kesinti:** Tohumlanmış sayaç izi kullanılır (`client/trace.ts`, tohum 10143, 1 sn periyot, 25 ± 5 Wh). Araç 20. fişten sonra imzayı keser.
+- **Mod A** her çift imzalı fişi `settle` ile zincire yazar. **Mod B** operatörün zincire yazılmamış alacağı 150 Wh'e ulaşınca mahsup eder.
+- **Aynı maliyet kapsamı:** açılış + mahsuplar + `startClose` + `finalizeClose` + `withdrawCredit`. Mod A'da tüm alacak zaten zincirde olduğu için operatör kesintiden hemen sonra çeker. Mod B'de son ortak fişi tek taraflı kapanışla sunar ve pencere dolduktan sonra çeker.
+- **Ücret** = gas limiti × efektif gas fiyatı. Gas limiti, tahminin %10 fazlasıdır.
+- **Makbuz gecikmesi:** imzalı işlemin `eth_sendRawTransaction` ile gönderildiği andan RPC'nin makbuzu döndürdüğü ana kadar. **Kesinleşme:** aynı andan, `finalized` etiketli bloğun işlemin bloğuna ulaştığı ana kadar. İkisi ayrı raporlanır.
+- **Operatör tahsilat süresi:** kesintiden, tahsil edilebilir alacağın tamamını çeken `withdrawCredit` makbuzuna kadar.
+- **Tahsil edilemeyen Wh:** istasyonun verdiği enerji eksi kapanışta hesaplaşılan Wh.
+- **Ethereum L1 (model):** 12 × (X − 1) sn, X = açılış + mahsup sayısı. Monad tarafı aynı noktalar arasında ölçülür: açılış makbuzundan son mahsup makbuzuna kadar.
