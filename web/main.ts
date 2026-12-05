@@ -112,9 +112,13 @@ async function loadConfig() {
   void renderWallet();
 }
 
+let runInProgress = false;
+/** MetaMask filosu bağlıyken eksik kurulum varsa koşu başlatılamaz. */
+let fleetNotReady = false;
 function setRunning(on: boolean) {
-  $<HTMLButtonElement>("#runA").disabled = on;
-  $<HTMLButtonElement>("#runB").disabled = on;
+  runInProgress = on;
+  $<HTMLButtonElement>("#runA").disabled = on || fleetNotReady;
+  $<HTMLButtonElement>("#runB").disabled = on || fleetNotReady;
 }
 
 function resetUi() {
@@ -373,6 +377,9 @@ async function renderWallet() {
   const r = $("#walletReady");
   r.className = `ready ${missing.length ? "no" : "ok"}`;
   r.textContent = missing.length ? `Eksik: ${missing.join(", ")}` : "Hazır: demo bu filoyla çalışır";
+  fleetNotReady = missing.length > 0;
+  setRunning(runInProgress);
+  $("#modeLabel").textContent = fleetNotReady ? "önce filo kurulumu" : $("#modeLabel").textContent;
 }
 
 async function walletAction(label: string, fn: () => Promise<string[]>) {

@@ -175,6 +175,19 @@ export async function runScenario(
 
   const offer1 = mkOffer(setup.station1Id, setup.price1);
   const sig1 = await signOffer(roles.operator1, chainId, address, offer1);
+  // Önce eth_call ile dene: politika/kasa eksikse okunur nedenle dur, zincire başarısız işlem gönderme.
+  try {
+    await publicClient.simulateContract({
+      ...c,
+      functionName: "openSession",
+      args: [offer1, sig1, BigInt(p.sessionDurationSec)],
+      account: roles.vehicle,
+    });
+  } catch (e) {
+    const reason = revertReason(e);
+    emit({ type: "offer", operator: 1, offer: offerJson(offer1), signature: sig1, accepted: false, reason });
+    throw new Error(`Operatör 1 teklifi açılamadı: ${reason}. Filo kasasını ve politikasını kontrol edin.`);
+  }
   emit({ type: "offer", operator: 1, offer: offerJson(offer1), signature: sig1, accepted: true });
 
   // ---------------- 2. Teminat kilidi (araç gönderir) ----------------
