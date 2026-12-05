@@ -3,6 +3,7 @@
 import { createServer as createHttpServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer as createVite } from "vite";
+import { getAddress, isAddress, type Address } from "viem";
 import { monadChargeAbi } from "../client/generated/MonadCharge";
 import { makeContext } from "../client/context";
 import { addressUrl, parseNetworkArg } from "../client/net";
@@ -11,7 +12,8 @@ import { DEFAULT_STATION, DEFAULT_TRACE, makeTrace } from "../client/trace";
 import { optionalEnv } from "../client/env";
 
 const network = parseNetworkArg();
-const PORT = Number(optionalEnv("DEMO_PORT") ?? "5173");
+const portArg = process.argv.indexOf("--port");
+const PORT = Number(portArg >= 0 ? process.argv[portArg + 1] : (optionalEnv("DEMO_PORT") ?? "5173"));
 const THRESHOLD_WH = Number(optionalEnv("DEMO_THRESHOLD_WH") ?? "150");
 
 const clients = new Set<ServerResponse>();
@@ -32,12 +34,29 @@ function broadcast(e: ScenarioEvent | { type: "reset" } | { type: "error"; msg: 
 
 const readJson = (p: string) => (existsSync(p) ? JSON.parse(readFileSync(p, "utf8")) : null);
 
-async function config() {
+/** ?fleet=0x… geçerli bir adresse onu, değilse .env'deki filo hesabını döndürür. */
+function fleetParam(url: URL): Address {
+  const f = url.searchParams.get("fleet");
+  return f && isAddress(f) ? getAddress(f) : roles.fleet.address;
+}
+
+async function config(fleet: Address) {
   const c = { address: d.address, abi: monadChargeAbi } as const;
-  const [policy, remaining, fleetBalance] = await Promise.all([
-    ctx.publicClient.readContract({ ...c, functionName: "policies", args: [roles.fleet.address, roles.vehicle.address] }),
-    ctx.publicClient.readContract({ ...c, functionName: "remainingToday", args: [roles.fleet.address, roles.vehicle.address] }),
-    ctx.publicClient.readContract({ ...c, functionName: "fleetBalance", args: [roles.fleet.address] }),
+  const setup = d.setup!;
+  const [policy, remaining, fleetBalance, allow1, allow2] = await Promise.all([
+    ctx.publicClient.readContract({ ...c, functionName: "policies", args: [fleet, roles.vehicle.address] }),
+    ctx.publicClient.readContract({ ...c, functionName: "remainingToday", args: [fleet, roles.vehicle.address] }),
+    ctx.publicClient.readContract({ ...c, functionName: "fleetBalance", args: [fleet] }),
+    ctx.publicClient.readContract({
+      ...c,
+      functionName: "operatorAllowed",
+      args: [fleet, roles.vehicle.address, BigInt(setup.operator1Id)],
+    }),
+    ctx.publicClient.readContract({
+      ...c,
+      functionName: "operatorAllowed",
+      args: [fleet, roles.vehicle.address, BigInt(setup.operator2Id)],
+    }),
   ]);
   const bench = readJson(`bench/results/latest-${network}.json`);
   return {
@@ -49,7 +68,11 @@ async function config() {
     disputeWindow: d.disputeWindow,
     setup: d.setup,
     roles: Object.fromEntries(Object.entries(roles).map(([k, a]) => [k, a.address])),
+    fleet,
+    usingEnvFleet: fleet === roles.fleet.address,
+    rpcUrl: ctx.net.rpcUrl,
     policy: { maxPricePerWh: policy[0].toString(), dailyCap: policy[1].toString(), active: policy[2] },
+    allowed: { operator1: allow1, operator2: allow2 },
     remainingToday: remaining.toString(),
     fleetBalance: fleetBalance.toString(),
     station: DEFAULT_STATION,
@@ -64,7 +87,7 @@ async function config() {
   };
 }
 
-async function startRun(mode: Mode) {
+async function startRun(mode: Mode, fleet: Address) {
   if (running) return;
   running = true;
   cutRequested = false;
@@ -80,6 +103,7 @@ async function startRun(mode: Mode) {
         maxWh: 2_000,
         sessionDurationSec: 30 * 60,
         tryRejectedOffer: true,
+        fleet,
       },
       broadcast,
       () => cutRequested,
@@ -96,7 +120,6 @@ async function startRun(mode: Mode) {
   }
 }
 
-const vite = await createVite({ root: "web", server: { middlewareMode: true }, appType: "spa", logLevel: "warn" });
 
 async function api(req: IncomingMessage, res: ServerResponse): Promise<boolean> {
   const url = new URL(req.url ?? "/", "http://localhost");
@@ -112,7 +135,7 @@ async function api(req: IncomingMessage, res: ServerResponse): Promise<boolean> 
     return true;
   }
   if (url.pathname === "/api/config") {
-    json(200, await config());
+    json(200, await config(fleetParam(url)));
     return true;
   }
   if (url.pathname === "/api/run" && req.method === "POST") {
@@ -120,7 +143,7 @@ async function api(req: IncomingMessage, res: ServerResponse): Promise<boolean> 
     if (running) {
       json(409, { started: false, reason: "Bir koşu zaten sürüyor" });
     } else {
-      void startRun(mode);
+      void startRun(mode, fleetParam(url));
       json(202, { started: true, mode });
     }
     return true;
@@ -133,7 +156,7 @@ async function api(req: IncomingMessage, res: ServerResponse): Promise<boolean> 
   return false;
 }
 
-createHttpServer(async (req, res) => {
+const httpServer = createHttpServer(async (req, res) => {
   try {
     if (await api(req, res)) return;
   } catch (e) {
@@ -142,7 +165,15 @@ createHttpServer(async (req, res) => {
     return;
   }
   vite.middlewares(req, res);
-}).listen(PORT, "127.0.0.1", () => {
+});
+// HMR aynı HTTP sunucusunu kullanır; birden fazla demo kopyası ayrı portlarda çakışmadan çalışır.
+const vite = await createVite({
+  root: "web",
+  server: { middlewareMode: true, hmr: { server: httpServer } },
+  appType: "spa",
+  logLevel: "warn",
+});
+httpServer.listen(PORT, "127.0.0.1", () => {
   console.log(`MonadCharge demo (${network}): http://localhost:${PORT}`);
   console.log(`Kontrat: ${d.address}`);
 });

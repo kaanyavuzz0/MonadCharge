@@ -104,3 +104,25 @@ td { padding: 4px 6px; border-bottom: 1px solid #1f222b; font-variant-numeric: t
 .hbar .fill { height: 100%; background: var(--accent); }
 .hbar .fill.l1 { background: #627eea; }
 .note { font-size: 11px; color: var(--muted); margin-top: 8px; }
+
+#wallet { margin-bottom: 14px; }
+.wallet-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.wallet-head h2 { margin: 0; }
+.ready { margin-left: auto; font-weight: 600; font-size: 13px; }
+.ready.ok { color: var(--ok); }
+.ready.no { color: var(--warn); }
+.wallet-body { margin-top: 12px; }
+.wallet-stats { grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.wallet-stats div { background: #1e212b; border-radius: 8px; padding: 6px 10px; }
+.wallet-stats dd { text-align: left; font-weight: 600; }
+.wallet-actions { display: grid; grid-template-columns: 1fr 1.6fr 1fr; gap: 10px; margin-top: 10px; }
+.act { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; background: #1e212b; border-radius: 8px; padding: 8px 10px; }
+.act label { color: var(--muted); font-size: 12px; }
+.act input {
+  width: 64px; margin: 0 4px; padding: 5px 6px; border-radius: 6px; border: 1px solid var(--line);
+  background: #12141a; color: var(--text); font: inherit;
+}
+.act button { padding: 6px 10px; margin-left: auto; }
+#walletLog { list-style: none; margin: 8px 0 0; padding: 0; font-size: 12px; max-height: 96px; overflow: auto; }
+#walletLog li { padding: 2px 0; border-bottom: 1px solid var(--line); }
+#walletLog .err { color: var(--bad); }

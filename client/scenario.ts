@@ -35,6 +35,8 @@ export interface ScenarioParams {
   sessionDurationSec: number;
   /** Operatör 2'nin teklifini eth_call ile dener (zincire işlem yazmaz). */
   tryRejectedOffer: boolean;
+  /** Teminatı sağlayan filo. Verilmezse .env'deki filo hesabı; demoda MetaMask ile bağlanan adres olabilir. */
+  fleet?: Address;
 }
 
 export type ScenarioEvent =
@@ -145,7 +147,7 @@ export async function runScenario(
   const now = BigInt(Math.floor(Date.now() / 1000));
   const mkOffer = (stationId: string, price: string): Offer => ({
     stationId: BigInt(stationId),
-    fleet: roles.fleet.address,
+    fleet: p.fleet ?? roles.fleet.address,
     vehicle: roles.vehicle.address,
     pricePerWh: BigInt(price),
     maxWh: BigInt(p.maxWh),

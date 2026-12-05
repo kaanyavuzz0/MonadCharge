@@ -125,6 +125,18 @@ npm run demo   -- --network testnet
 
 Anahtarlar yalnızca Node sürecinde (`.env`) kalır. Tarayıcı olayları SSE ile alır ve yalnızca "başlat" ve "kes" komutlarını gönderir. Betikler RPC'nin chain ID'sini kontrol eder; 10143 veya 31337 dışındaki bir zincirde işlem göndermez.
 
+### MetaMask ile filo cüzdanı
+
+Demonun üstündeki **"MetaMask'ı bağla"** düğmesi, filo rolünü tarayıcıdaki MetaMask hesabına bağlar. Anahtar MetaMask'ta kalır ve her işlem MetaMask'ta onaylanır.
+
+- Bağlanınca MetaMask Monad Testnet'e (10143) geçirilir; ağ tanımlı değilse otomatik eklenir. Yerel demoda 31337 kullanılır.
+- **Yatır:** filo kasasına testnet MON yatırır.
+- **Politikayı yaz ve operatörlere izin ver:** araç için fiyat tavanı ve günlük limiti yazar, Operatör 1 ile 2'ye izin verir. Bu adım en fazla 3 onay ister.
+- **Çek:** kasadaki serbest bakiyeyi MetaMask hesabına geri gönderir.
+- Bağlıyken yapılan şarj koşuları bu filonun kasasını, politikasını ve izin listesini kullanır. Kapanıştaki iade bu kasaya döner. Bağlı değilken `.env` dosyasındaki filo hesabı kullanılır.
+- Araç, istasyon ve operatör imzaları saniyede bir atıldığı için Node sürecinde kalır; bunları MetaMask'a bağlamak her saniye bir onay penceresi açardı.
+- Demoyu MetaMask kurulu Chrome'da açın: `npm run demo -- --network testnet`, ardından http://localhost:5173.
+
 ### Ekran
 
 - **Üst:** Operatör 1 ve Operatör 2'nin imzalı teklifleri ile filo politikası. Operatör 2'nin teklifi gerçek kontrata `eth_call` ile denenir ve `PriceAbovePolicy` ile reddedilir; bu deneme zincire işlem yazmaz.

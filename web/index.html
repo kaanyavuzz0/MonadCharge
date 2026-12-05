@@ -18,6 +18,39 @@
       </div>
     </header>
 
+    <section class="card" id="wallet">
+      <div class="wallet-head">
+        <h2>Filo cüzdanı · MetaMask</h2>
+        <button id="connect" class="primary">MetaMask'ı bağla</button>
+        <span id="walletAddr" class="mono muted">Bağlı değil: demo .env'deki filo hesabını kullanır</span>
+        <span id="walletReady" class="ready"></span>
+      </div>
+      <div class="wallet-body" id="walletBody" hidden>
+        <dl class="wallet-stats">
+          <div><dt>Cüzdan bakiyesi</dt><dd id="wBal">–</dd></div>
+          <div><dt>Filo kasası (serbest)</dt><dd id="wVault">–</dd></div>
+          <div><dt>Araç politikası</dt><dd id="wPolicy">–</dd></div>
+          <div><dt>Operatör izinleri</dt><dd id="wAllow">–</dd></div>
+        </dl>
+        <div class="wallet-actions">
+          <div class="act">
+            <label>Kasaya yatır <input id="depAmt" value="0.01" inputmode="decimal" /> MON</label>
+            <button id="deposit">Yatır</button>
+          </div>
+          <div class="act">
+            <label>Tavan <input id="capPrice" value="0.002" inputmode="decimal" /> MON/kWh</label>
+            <label>Günlük <input id="capDaily" value="0.05" inputmode="decimal" /> MON</label>
+            <button id="policyBtn">Politikayı yaz ve operatörlere izin ver</button>
+          </div>
+          <div class="act">
+            <label>Kasadan çek <input id="wdAmt" value="" placeholder="tümü" inputmode="decimal" /> MON</label>
+            <button id="withdrawBtn">Çek</button>
+          </div>
+        </div>
+        <ol id="walletLog"></ol>
+      </div>
+    </section>
+
     <section class="top">
       <article class="card offer" id="offer1">
         <h2>Operatör 1 teklifi</h2>

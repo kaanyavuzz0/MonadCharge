@@ -4,14 +4,14 @@
     {
       "name": "demo-local",
       "runtimeExecutable": "npx",
-      "runtimeArgs": ["tsx", "web/server.ts", "--network", "local"],
-      "port": 5173
+      "runtimeArgs": ["tsx", "web/server.ts", "--network", "local", "--port", "5180"],
+      "port": 5180
     },
     {
       "name": "demo-testnet",
       "runtimeExecutable": "npx",
-      "runtimeArgs": ["tsx", "web/server.ts", "--network", "testnet"],
-      "port": 5173
+      "runtimeArgs": ["tsx", "web/server.ts", "--network", "testnet", "--port", "5181"],
+      "port": 5181
     }
   ]
 }

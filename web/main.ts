@@ -1,6 +1,7 @@
 // Tek ekran demo: sunucudan SSE olaylarını alır, anahtar tutmaz.
 import type { RunResult, ScenarioEvent } from "../client/scenario";
 import type { TxRecord } from "../client/tx";
+import { chainFor, FleetWallet } from "./wallet";
 
 type Cfg = {
   network: string;
@@ -11,7 +12,11 @@ type Cfg = {
   disputeWindow: number;
   setup: { price1: string; price2: string; station1Id: string; station2Id: string; operator1Id: string; operator2Id: string };
   roles: Record<string, string>;
+  fleet: string;
+  usingEnvFleet: boolean;
+  rpcUrl: string;
   policy: { maxPricePerWh: string; dailyCap: string; active: boolean };
+  allowed: { operator1: boolean; operator2: boolean };
   remainingToday: string;
   fleetBalance: string;
   station: { tickMs: number; sigTimeoutMs: number; actuationMs: number; maxUnsignedWh: number };
@@ -48,6 +53,9 @@ let collateral = 0n;
 let price = 0n;
 let countdownTimer: number | undefined;
 let lastSettledWh = 0;
+let fleetWallet: FleetWallet | undefined;
+/** MetaMask bağlıysa koşular ve politika okumaları bu filo adresini kullanır. */
+const fleetQs = () => (fleetWallet?.address ? `fleet=${fleetWallet.address}` : "");
 
 function dl(el: HTMLElement, rows: [string, string][]) {
   el.querySelector("dl")!.innerHTML = rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("");
@@ -58,16 +66,23 @@ function link(url: string | undefined, text: string) {
 }
 
 async function loadConfig() {
-  cfg = await (await fetch("/api/config")).json();
+  cfg = await (await fetch(`/api/config?${fleetQs()}`)).json();
   $("#net").textContent = cfg.network === "testnet" ? `Monad Testnet · ${cfg.chainId}` : `Yerel Anvil · ${cfg.chainId}`;
   const c = $<HTMLAnchorElement>("#contract");
   c.textContent = short(cfg.contract);
   if (cfg.contractUrl) c.href = cfg.contractUrl;
   dl($("#policy"), [
+    ["Filo", `${short(cfg.fleet)} ${cfg.usingEnvFleet ? "(.env)" : "(MetaMask)"}`],
+    ["Durum", cfg.policy.active ? "etkin" : "politika yok"],
     ["Fiyat tavanı", perKwh(cfg.policy.maxPricePerWh)],
     ["Araç günlük limiti", `${mon(cfg.policy.dailyCap, 4)} MON`],
     ["Bugün kalan (UTC)", `${mon(cfg.remainingToday, 4)} MON`],
-    ["İzinli operatörler", `#${cfg.setup.operator1Id}, #${cfg.setup.operator2Id}`],
+    [
+      "İzinli operatörler",
+      [cfg.allowed.operator1 && `#${cfg.setup.operator1Id}`, cfg.allowed.operator2 && `#${cfg.setup.operator2Id}`]
+        .filter(Boolean)
+        .join(", ") || "yok",
+    ],
     ["Filo kasası (serbest)", `${mon(cfg.fleetBalance, 4)} MON`],
     ["Oturumu açabilen", `yalnızca araç ${short(cfg.roles.vehicle)}`],
   ]);
@@ -75,6 +90,7 @@ async function loadConfig() {
     ["#offer1", cfg.setup.price1, cfg.setup.station1Id],
     ["#offer2", cfg.setup.price2, cfg.setup.station2Id],
   ] as const) {
+    if ($(id).classList.contains("accepted") || $(id).classList.contains("rejected")) continue; // koşunun teklifi ekranda kalsın
     dl($(id), [
       ["Wh fiyatı", perKwh(p)],
       ["İstasyon", `#${st}`],
@@ -93,6 +109,7 @@ async function loadConfig() {
     }
   }
   setRunning(cfg.running);
+  void renderWallet();
 }
 
 function setRunning(on: boolean) {
@@ -258,10 +275,7 @@ function onEvent(e: ScenarioEvent | { type: "reset" } | { type: "error"; msg: st
       setRunning(false);
       const r = e.result;
       $("#closingText").innerHTML += `<br><b>Tahsil edilemeyen:</b> ${r.uncollectableWh} Wh · <b>toplam ücret:</b> ${mon(r.totalFeeWei)} MON · <b>tahsilat süresi:</b> ${secs(r.collectionMs)}`;
-      void fetch("/api/config").then((x) => x.json()).then((c: Cfg) => {
-        cfg.remainingToday = c.remainingToday;
-        cfg.fleetBalance = c.fleetBalance;
-      });
+      void loadConfig();
       break;
     }
     case "error":
@@ -310,13 +324,113 @@ function renderCompare() {
 
 $("#runA").onclick = () => {
   $("#modeLabel").textContent = "A · her fiş";
-  void fetch("/api/run?mode=A", { method: "POST" });
+  void fetch(`/api/run?mode=A&${fleetQs()}`, { method: "POST" });
 };
 $("#runB").onclick = () => {
   $("#modeLabel").textContent = `B · eşik ${cfg.thresholdWh} Wh`;
-  void fetch("/api/run?mode=B", { method: "POST" });
+  void fetch(`/api/run?mode=B&${fleetQs()}`, { method: "POST" });
 };
 $("#cut").onclick = () => fetch("/api/cut", { method: "POST" });
+
+// ---------------- MetaMask filo cüzdanı ----------------
+
+const COLLATERAL_WH = 2_000n;
+
+function walletLog(html: string, err = false) {
+  const li = document.createElement("li");
+  if (err) li.className = "err";
+  li.innerHTML = `${new Date().toLocaleTimeString("tr-TR")} · ${html}`;
+  $("#walletLog").prepend(li);
+}
+
+/** "0.01" gibi ondalık MON değerini wei'ye çevirir. */
+function toWei(v: string): bigint {
+  const t = v.trim().replace(",", ".");
+  if (!/^\d+(\.\d{0,18})?$/.test(t)) throw new Error(`Geçersiz miktar: ${v}`);
+  const [w, f = ""] = t.split(".");
+  return BigInt(w) * WEI + BigInt(f.padEnd(18, "0"));
+}
+
+async function renderWallet() {
+  if (!fleetWallet?.address) return;
+  $("#walletBody").hidden = false;
+  $("#walletAddr").textContent = `${fleetWallet.address} · ${cfg.network === "testnet" ? "Monad Testnet" : "yerel Anvil"}`;
+  try {
+    $("#wBal").textContent = `${mon(await fleetWallet.balance(), 4)} MON`;
+  } catch {
+    $("#wBal").textContent = "okunamadı";
+  }
+  $("#wVault").textContent = `${mon(cfg.fleetBalance, 4)} MON`;
+  $("#wPolicy").textContent = cfg.policy.active
+    ? `${perKwh(cfg.policy.maxPricePerWh)} · ${mon(cfg.policy.dailyCap, 3)} MON/gün`
+    : "yok";
+  $("#wAllow").innerHTML = `Op1 ${cfg.allowed.operator1 ? "✓" : "✗"} · Op2 ${cfg.allowed.operator2 ? "✓" : "✗"}`;
+  const need = COLLATERAL_WH * BigInt(cfg.setup.price1);
+  const missing: string[] = [];
+  if (!cfg.policy.active) missing.push("politika");
+  if (!cfg.allowed.operator1) missing.push("Operatör 1 izni");
+  if (BigInt(cfg.fleetBalance) < need) missing.push(`kasada en az ${mon(need, 4)} MON`);
+  const r = $("#walletReady");
+  r.className = `ready ${missing.length ? "no" : "ok"}`;
+  r.textContent = missing.length ? `Eksik: ${missing.join(", ")}` : "Hazır: demo bu filoyla çalışır";
+}
+
+async function walletAction(label: string, fn: () => Promise<string[]>) {
+  if (!fleetWallet?.address) {
+    walletLog("Önce MetaMask'ı bağlayın", true);
+    return;
+  }
+  const buttons = ["#deposit", "#policyBtn", "#withdrawBtn"].map((id) => $<HTMLButtonElement>(id));
+  buttons.forEach((b) => (b.disabled = true));
+  walletLog(`${label}: MetaMask onayı bekleniyor…`);
+  try {
+    const hashes = await fn();
+    walletLog(`${label} tamam: ${hashes.map((h) => link(fleetWallet!.txUrl(h), short(h))).join(", ")}`);
+  } catch (e) {
+    const msg = (e as { shortMessage?: string; message?: string }).shortMessage ?? (e as Error).message ?? String(e);
+    walletLog(`${label} başarısız: ${msg}`, true);
+  } finally {
+    buttons.forEach((b) => (b.disabled = false));
+    await loadConfig();
+  }
+}
+
+$("#connect").onclick = async () => {
+  try {
+    if (!FleetWallet.available()) throw new Error("MetaMask bulunamadı. Demoyu MetaMask kurulu Chrome'da açın.");
+    fleetWallet ??= new FleetWallet(chainFor(cfg.network, cfg.rpcUrl), cfg.contract as `0x${string}`, cfg.explorer);
+    await fleetWallet.connect();
+    $("#connect").textContent = "Bağlandı";
+    $<HTMLButtonElement>("#connect").disabled = true;
+    fleetWallet.onChange(() => location.reload());
+    walletLog(`Bağlandı: ${short(fleetWallet.address!)}`);
+    await loadConfig();
+  } catch (e) {
+    $("#walletBody").hidden = false;
+    walletLog(`Bağlantı başarısız: ${(e as Error).message}`, true);
+  }
+};
+
+$("#deposit").onclick = () =>
+  walletAction("Kasaya yatırma", async () => [await fleetWallet!.deposit(toWei(($("#depAmt") as HTMLInputElement).value))]);
+
+$("#policyBtn").onclick = () =>
+  walletAction("Politika ve izinler", async () => {
+    const vehicle = cfg.roles.vehicle as `0x${string}`;
+    const maxPricePerWh = toWei(($("#capPrice") as HTMLInputElement).value) / 1000n; // MON/kWh → wei/Wh
+    const dailyCap = toWei(($("#capDaily") as HTMLInputElement).value);
+    const out = [await fleetWallet!.setPolicy(vehicle, maxPricePerWh, dailyCap)];
+    if (!cfg.allowed.operator1) out.push(await fleetWallet!.allowOperator(vehicle, BigInt(cfg.setup.operator1Id)));
+    if (!cfg.allowed.operator2) out.push(await fleetWallet!.allowOperator(vehicle, BigInt(cfg.setup.operator2Id)));
+    return out;
+  });
+
+$("#withdrawBtn").onclick = () =>
+  walletAction("Kasadan çekme", async () => {
+    const v = ($("#wdAmt") as HTMLInputElement).value.trim();
+    const amount = v === "" ? BigInt(cfg.fleetBalance) : toWei(v);
+    return [await fleetWallet!.withdraw(amount)];
+  });
 
 await loadConfig();
 updateEscrow(0, false);
