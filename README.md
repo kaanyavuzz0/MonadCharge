@@ -52,3 +52,13 @@ npm run check:rpc          # RPC'nin chain ID 10143 döndürdüğünü doğrular
 | `docs/` | Ölçüm ve kanıt kayıtları |
 
 Başlangıç test sonuçları: [docs/baseline-tests.md](docs/baseline-tests.md)
+
+## Kontrat modeli
+
+### Filo kasası ve politika (aşama 2)
+
+- **Kasa:** Filo `deposit()` ile ortak kasaya MON yatırır. `withdraw()` ile yalnızca serbest bakiyesini çekebilir, açık oturumların teminatına dokunamaz.
+- **Politika (filo, araç) çiftine bağlıdır:** `setPolicy(vehicle, maxPricePerWh, dailyCap, active)` ve `setOperatorAllowed(vehicle, operatorId, allowed)`. Başka bir filo bu kaydı değiştiremez, çünkü kayıt `policies[msg.sender][vehicle]` anahtarında tutulur. İsteğe bağlı `setFleetDailyCap` filonun bütün araçları için ortak bir sınır koyar.
+- **Günlük limit (UTC):** Gün `block.timestamp / 86400` ile hesaplanır ve 00:00:00 UTC'de değişir. Teminat açılış gününün rezervasyonuna yazılır. Eşzamanlı açık oturumların teminatları kapanana kadar o günün limitinden düşülmüş kalır. Gece yarısını geçen bir oturum açıldığı güne sayılmaya devam eder; yeni gün sıfır rezervasyonla başlar.
+- **İmzalı teklif (EIP-712):** `Offer(stationId, fleet, vehicle, pricePerWh, maxWh, expiry, nonce)` alanlarını içerir. Alan adı `MonadCharge` / `2` olup `chainId` ve `verifyingContract` değerlerini de kapsar. Teklifi operatörün `offerSigner` anahtarı imzalar. Nonce her operatör için tek kullanımlıktır.
+- **Kabul:** Teklifi yalnızca teklifteki araç kendi adına `openSession(offer, sig, duration)` ile kabul edebilir. Kontrat sırasıyla şunları doğrular: süre, imza, nonce, istasyon ve operatörün etkin olması, politika (izin listesi, fiyat tavanı, araç ve filo günlük limitleri) ve kasa bakiyesi. Ardından `maxWh × pricePerWh` teminatını ayrı bir `Session` kaydına kilitler. **Fiyat, istasyon sayaç imzacısı, araç imzacısı ve operatör ödeme adresi açılışta sabitlenir.** Sonradan yapılan operatör değişiklikleri açık oturumları etkilemez.
