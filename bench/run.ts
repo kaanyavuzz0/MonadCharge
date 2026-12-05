@@ -42,6 +42,7 @@ const file: BenchFile = {
   network,
   chainId: ctx.deployment.chainId,
   contract: ctx.deployment.address,
+  rpcHost: new URL(ctx.net.rpcUrl).host,
   trace: { spec: DEFAULT_TRACE, cumulativeWh: trace },
   station: DEFAULT_STATION,
   runs,

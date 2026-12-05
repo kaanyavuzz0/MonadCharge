@@ -10,7 +10,7 @@ const { publicClient, wallet } = clients(net);
 const targets: [RoleName, bigint][] = [
   ["fleet", parseEther(optionalEnv("FUND_FLEET_MON") ?? "0.1")],
   ["vehicle", parseEther(optionalEnv("FUND_VEHICLE_MON") ?? "0.1")],
-  ["operator1", parseEther(optionalEnv("FUND_OPERATOR1_MON") ?? "0.6")],
+  ["operator1", parseEther(optionalEnv("FUND_OPERATOR1_MON") ?? "0.5")],
   ["operator2", parseEther(optionalEnv("FUND_OPERATOR2_MON") ?? "0.05")],
 ];
 const deployer = net.roles.deployer;

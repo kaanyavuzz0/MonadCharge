@@ -9,6 +9,8 @@ export interface BenchFile {
   network: string;
   chainId: number;
   contract: string;
+  /** Ölçümün yapıldığı RPC'nin ana makinesi (yol ve sorgu yazılmaz; API anahtarı taşıyabilir). */
+  rpcHost?: string;
   trace: { spec: TraceSpec; cumulativeWh: number[] };
   station: StationParams;
   runs: RunResult[];
@@ -25,6 +27,7 @@ export function renderMarkdown(f: BenchFile, explorer?: string): string {
     "",
     `- Kontrat: \`${f.contract}\`${explorer ? ` ([MonadScan](${explorer}/address/${f.contract}))` : ""}`,
     `- Koşu: ${f.startedAt} → ${f.finishedAt}`,
+    `- RPC: ${f.rpcHost ?? "?"} (makbuz süreleri bu uç noktaya göre ölçüldü)`,
     `- Sayaç izi: tohum ${f.trace.spec.seed}, ${f.trace.spec.ticks} periyot × ${f.station.tickMs} ms, ortalama ${f.trace.spec.meanWhPerTick} ± ${f.trace.spec.jitterWh} Wh/periyot`,
     `- Kesinti: ${f.runs[0]?.params.cutAfterReceipt}. fişten sonra araç imzayı keser. İstasyon: imza zaman aşımı ${f.station.sigTimeoutMs} ms + kesme ${f.station.actuationMs} ms, imzasız sınır ${f.station.maxUnsignedWh} Wh`,
     `- Maliyet kapsamı iki modda aynı: açılış + mahsuplar + startClose + finalizeClose + withdrawCredit. Ücret = gas limiti × efektif gas fiyatı`,

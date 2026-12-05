@@ -1,4 +1,4 @@
-// Eksik rol anahtarlarını üretip .env'e ekler (testnet içindir; anahtarlar ekrana yazılmaz, yalnızca adresler).
+// Eksik rol anahtarlarını (dağıtıcı dahil) üretip .env'e yazar. Yalnızca testnet içindir; anahtarlar ekrana yazılmaz, yalnızca adresler.
 // npm run wallets
 import { existsSync, readFileSync, writeFileSync, copyFileSync } from "node:fs";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
@@ -13,7 +13,6 @@ const valid = (k: string) => {
 
 let changed = false;
 for (const r of ROLE_NAMES) {
-  if (r === "deployer") continue;
   const k = roleEnvName(r);
   if (valid(k)) {
     console.log(`${r.padEnd(10)} tanımlı`);
@@ -29,6 +28,6 @@ if (changed) {
   writeFileSync(".env", text);
   console.log("Yeni anahtarlar .env dosyasına yazıldı (.env git'e girmez).");
 }
-if (!valid("DEPLOYER_PRIVATE_KEY")) {
-  console.log("DEPLOYER_PRIVATE_KEY tanımlı değil: testnet MON ile fonlanmış bir TEST cüzdanının anahtarını .env'e girin.");
-}
+const deployer = privateKeyToAccount(text.match(/^DEPLOYER_PRIVATE_KEY=(0x[0-9a-fA-F]{64})/m)![1] as `0x${string}`);
+console.log(`
+Dağıtıcı adresi (testnet faucet'ten MON gönderin): ${deployer.address}`);

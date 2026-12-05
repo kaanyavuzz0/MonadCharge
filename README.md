@@ -6,6 +6,29 @@ MonadCharge, **Plug & Charge (ISO 15118) ile uyumlu bir katmandır**. Plug & Cha
 
 > Hackathon prototipidir, denetlenmemiştir. Yalnızca testnet için kullanın.
 
+## Monad Testnet
+
+| | |
+| --- | --- |
+| Kontrat | [`0xd062163eb4dbe8bbfdd3c6da312a5037583667c0`](https://testnet.monadscan.com/address/0xd062163eb4dbe8bbfdd3c6da312a5037583667c0) |
+| Dağıtım işlemi | [`0x10d40a42…f4bc2f`](https://testnet.monadscan.com/tx/0x10d40a42737074c0314c4ca0b4692b048340b579a226007eeab74577b3f4bc2f) |
+| İtiraz penceresi | 30 sn (demo için en kısa sınır) |
+| Kanıt ve ölçümler | [docs/testnet-evidence.md](docs/testnet-evidence.md), [bench/results/latest-testnet.md](bench/results/latest-testnet.md) |
+| 90 saniyelik demo | [docs/demo-guide.md](docs/demo-guide.md) |
+
+Aynı sayaç izi ve aynı kesinti anıyla yapılan Testnet ölçümü (ayrıntı: [docs/testnet-evidence.md](docs/testnet-evidence.md)):
+
+| | Mod A: her fiş | Mod B: 150 Wh eşik |
+| --- | --- | --- |
+| Tahsil edilemeyen Wh | 36 | 36 |
+| Toplam ücret (MON) | 0,1797 | 0,0717 |
+| Operatör tahsilat süresi | 2,4 sn | 34,5 sn (30 sn itiraz penceresi dahil) |
+| Başarılı mahsup | 20 | 3 |
+| Makbuz ort. / p95 | 0,48 / 0,72 sn | 0,53 / 0,73 sn |
+| Kesinleşme ort. / p95 | 0,98 / 1,12 sn | 1,05 / 1,23 sn |
+
+Eşik modu güvenceyi değiştirmiyor: tahsil edilemeyen Wh iki modda aynı. İşlem ücreti yaklaşık %60 düşüyor. Bedeli, son kuyruğun tahsilatının itiraz penceresi kadar gecikmesi.
+
 ## Gereksinimler
 
 | Araç | Sürüm |

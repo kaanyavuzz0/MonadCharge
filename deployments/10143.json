@@ -1,0 +1,53 @@
+{
+  "chainId": 10143,
+  "network": "testnet",
+  "address": "0xd062163eb4dbe8bbfdd3c6da312a5037583667c0",
+  "deployTx": "0x10d40a42737074c0314c4ca0b4692b048340b579a226007eeab74577b3f4bc2f",
+  "deployBlock": "85506077",
+  "disputeWindow": 30,
+  "deployedAt": "2026-12-05T11:06:59.547Z",
+  "setup": {
+    "operator1Id": "1",
+    "station1Id": "1",
+    "operator2Id": "2",
+    "station2Id": "2",
+    "price1": "1000000000000",
+    "price2": "3000000000000",
+    "maxPricePerWh": "2000000000000",
+    "vehicleDailyCap": "50000000000000000",
+    "txs": [
+      {
+        "label": "Operatör 1 kaydı",
+        "hash": "0xc7211cc2a20058cff3fa730f4bbd52749899280dde3dd3a536ad8ead09f1ea45"
+      },
+      {
+        "label": "İstasyon 1 kaydı",
+        "hash": "0x73296a6ed3d5afe19d1d070195d0f75e1d1d90d3014349ee32c29dee83049b7c"
+      },
+      {
+        "label": "Operatör 2 kaydı",
+        "hash": "0x2d001c55e5f5ebe7aa0259e2710505a0bf722bac6ec09742e3c465b40c5d6bc1"
+      },
+      {
+        "label": "İstasyon 2 kaydı",
+        "hash": "0x3966a8a302c8f92cb9f1b80b99cf5414386cab2a7b81cd3ea4bb4f25a5c6e2bc"
+      },
+      {
+        "label": "Filo kasasına yatırım",
+        "hash": "0x81e6732cb40b0b85f0d85ab4345e0c731a7ad5bb564f2714dab8e302f54bb40e"
+      },
+      {
+        "label": "Araç politikası",
+        "hash": "0x390e304eb660e7eaf40b1168532978fb1ef64de982d028da7ab071f47bd5c2e6"
+      },
+      {
+        "label": "Operatör 1 izni",
+        "hash": "0x3cf166f607c5ddf09cd25444da74cb3572346b83d1525d910aa8f9f73f3dd55b"
+      },
+      {
+        "label": "Operatör 2 izni",
+        "hash": "0x2d2b2be7fdda3de997803ef08601b048926260f9b38fd51d3cc40bdd3ed1ea4d"
+      }
+    ]
+  }
+}

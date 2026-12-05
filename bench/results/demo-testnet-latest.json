@@ -1,0 +1,157 @@
+{
+  "finishedAt": "2026-12-05T11:10:18.283Z",
+  "result": {
+    "mode": "B",
+    "network": "testnet",
+    "chainId": 10143,
+    "contract": "0xd062163eb4dbe8bbfdd3c6da312a5037583667c0",
+    "sessionId": "3",
+    "params": {
+      "mode": "B",
+      "station": {
+        "tickMs": 1000,
+        "sigTimeoutMs": 400,
+        "actuationMs": 200,
+        "maxUnsignedWh": 60
+      },
+      "thresholdWh": 150,
+      "maxWh": 2000,
+      "sessionDurationSec": 1800,
+      "tryRejectedOffer": true,
+      "fleet": "0xc1712553dc35d4F67FC3608b344e5084a2abB550",
+      "traceTicks": 40
+    },
+    "settleCount": 1,
+    "receiptMs": {
+      "n": 5,
+      "avg": 540.7421799999978,
+      "p95": 610.5864000000001
+    },
+    "settleReceiptMs": {
+      "n": 1,
+      "avg": 610.5864000000001,
+      "p95": 610.5864000000001
+    },
+    "finalityMs": {
+      "n": 5,
+      "avg": 1109.7041399999987,
+      "p95": 1235.5815000000002
+    },
+    "totalFeeWei": "59495274000000000",
+    "feeByKind": {
+      "open": "30997698000000000",
+      "settle": "6126528000000000",
+      "startClose": "6195786000000000",
+      "finalize": "8002920000000000",
+      "withdraw": "8172342000000000"
+    },
+    "feeByPayer": {
+      "vehicle": "30997698000000000",
+      "operator1": "28497576000000000"
+    },
+    "collectionMs": 34144.2443,
+    "lastJointWh": 276,
+    "deliveredWh": 314,
+    "uncollectableWh": 38,
+    "finalSettledWh": 276,
+    "refundedWei": "1724000000000000",
+    "disputeWindowSec": 30,
+    "chain": {
+      "x": 2,
+      "monadMs": 7270.022000000001,
+      "l1ModelSec": 12
+    },
+    "txs": [
+      {
+        "kind": "open",
+        "label": "Teklif kabulü ve teminat kilidi",
+        "from": "0x02264242e93a846eEa91a59A3Bf233f68cCFcB07",
+        "hash": "0x50b0a237eb7b69442bf739d85a677d0c1066a06217fa34c1665a05081e56c8c8",
+        "status": "success",
+        "block": "85506579",
+        "sentAtIso": "2026-12-05T11:09:30.429Z",
+        "sentAtMs": 8416.06,
+        "receiptAtMs": 9016.8985,
+        "receiptMs": 600.8384999999998,
+        "gasLimit": "303899",
+        "gasUsed": "303899",
+        "effectiveGasPrice": "102000000000",
+        "feeWei": "30997698000000000",
+        "url": "https://testnet.monadscan.com/tx/0x50b0a237eb7b69442bf739d85a677d0c1066a06217fa34c1665a05081e56c8c8",
+        "finalityMs": 1159.246500000001
+      },
+      {
+        "kind": "settle",
+        "label": "Mahsup 160 Wh",
+        "from": "0x21b83901Cc93303425b6e9Bcd27f4b97B097ACa0",
+        "hash": "0x3555ac790985553a0232590320c0fcbf0f510686d0a42e327c6c984cada74f4b",
+        "status": "success",
+        "block": "85506603",
+        "sentAtIso": "2026-12-05T11:09:37.690Z",
+        "sentAtMs": 15676.3341,
+        "receiptAtMs": 16286.9205,
+        "receiptMs": 610.5864000000001,
+        "gasLimit": "60064",
+        "gasUsed": "60064",
+        "effectiveGasPrice": "102000000000",
+        "feeWei": "6126528000000000",
+        "url": "https://testnet.monadscan.com/tx/0x3555ac790985553a0232590320c0fcbf0f510686d0a42e327c6c984cada74f4b",
+        "finalityMs": 1235.5815000000002
+      },
+      {
+        "kind": "startClose",
+        "label": "Tek taraflı kapanış talebi 276 Wh",
+        "from": "0x21b83901Cc93303425b6e9Bcd27f4b97B097ACa0",
+        "hash": "0x8c10856cc864a4ea9a853a1c3f4db3e82994260bce45c48af1df6994534c2f1b",
+        "status": "success",
+        "block": "85506630",
+        "sentAtIso": "2026-12-05T11:09:45.887Z",
+        "sentAtMs": 23874.1713,
+        "receiptAtMs": 24467.6588,
+        "receiptMs": 593.4874999999993,
+        "gasLimit": "60743",
+        "gasUsed": "60743",
+        "effectiveGasPrice": "102000000000",
+        "feeWei": "6195786000000000",
+        "url": "https://testnet.monadscan.com/tx/0x8c10856cc864a4ea9a853a1c3f4db3e82994260bce45c48af1df6994534c2f1b",
+        "finalityMs": 1159.4015
+      },
+      {
+        "kind": "finalize",
+        "label": "Pencere doldu: hesaplaşma ve filo iadesi",
+        "from": "0x21b83901Cc93303425b6e9Bcd27f4b97B097ACa0",
+        "hash": "0xe3d8b08442033438fba7f35c58b25dd062d1015740620a4fd3b3f355b473dc82",
+        "status": "success",
+        "block": "85506731",
+        "sentAtIso": "2026-12-05T11:10:16.316Z",
+        "sentAtMs": 54302.91,
+        "receiptAtMs": 54759.1962,
+        "receiptMs": 456.286199999995,
+        "gasLimit": "78460",
+        "gasUsed": "78460",
+        "effectiveGasPrice": "102000000000",
+        "feeWei": "8002920000000000",
+        "url": "https://testnet.monadscan.com/tx/0xe3d8b08442033438fba7f35c58b25dd062d1015740620a4fd3b3f355b473dc82",
+        "finalityMs": 1023.4200999999957
+      },
+      {
+        "kind": "withdraw",
+        "label": "Operatör alacağını çeker",
+        "from": "0x21b83901Cc93303425b6e9Bcd27f4b97B097ACa0",
+        "hash": "0xc5168807ab718dd8b5d7ece2a4edda83d3f703e561579012025fca80825aea0f",
+        "status": "success",
+        "block": "85506734",
+        "sentAtIso": "2026-12-05T11:10:17.310Z",
+        "sentAtMs": 55297.1779,
+        "receiptAtMs": 55739.6902,
+        "receiptMs": 442.51229999999487,
+        "gasLimit": "80121",
+        "gasUsed": "80121",
+        "effectiveGasPrice": "102000000000",
+        "feeWei": "8172342000000000",
+        "url": "https://testnet.monadscan.com/tx/0xc5168807ab718dd8b5d7ece2a4edda83d3f703e561579012025fca80825aea0f",
+        "finalityMs": 970.8710999999967
+      }
+    ]
+  }
+}

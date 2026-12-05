@@ -14,7 +14,8 @@
     "deploy": "tsx scripts/deploy.ts",
     "setup": "tsx scripts/setup.ts",
     "bench": "tsx bench/run.ts",
-    "demo": "tsx web/server.ts"
+    "demo": "tsx web/server.ts",
+    "evidence": "tsx scripts/evidence.ts"
   },
   "license": "MIT",
   "dependencies": {
