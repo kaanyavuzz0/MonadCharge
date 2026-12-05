@@ -78,3 +78,19 @@ Başlangıç test sonuçları: [docs/baseline-tests.md](docs/baseline-tests.md)
 | `closeWithApproval` | Araç |
 | `settle`, `withdrawCredit` | Operatör |
 | `startClose`, `dispute`, `finalizeClose` | Gönderen taraf |
+
+## Test kapsamı (aşama 4)
+
+`forge test` toplam 45 test çalıştırır: birim testleri, 512 koşulu fuzz testi ve her biri 128 × 64 çağrılık iki durum tabanlı invariant testi.
+
+| Senaryo | Test |
+| --- | --- |
+| Fiyat tavanı, izin listesi, araç ve filo günlük limiti | `FleetVault.t.sol`: `test_Revert_PriceAboveCap`, `test_Revert_OperatorNotAllowlisted`, `test_FleetWideDailyCap` |
+| Eşzamanlı rezervasyon, UTC gün devri | `test_ConcurrentSessionsCountAgainstDailyCap`, `test_UtcDayRollover` |
+| Yetersiz bakiye, kilitli teminatın çekilememesi | `test_Revert_InsufficientFleetBalance`, `test_Revert_FleetCannotWithdrawLockedCollateral` |
+| Teklif süresi, nonce tekrarı, yanlış imzacı, değiştirilmiş fiyat | `test_Revert_OfferExpired`, `test_Revert_NonceReplay`, `test_Revert_WrongOfferSigner`, `test_Revert_TamperedOfferPrice` |
+| Yanlış istasyon veya araç imzası, eski Wh, başka oturumun fişi | `Closure.t.sol`: `test_Revert_MeterWrong*Signer`, `test_Revert_StaleWh`, `test_Revert_ReceiptFromAnotherSession` |
+| Rutin fiş ≠ kapanış onayı | `test_Revert_MeterReceiptIsNotCloseApproval`, `test_Revert_CloseApprovalIsNotMeterReceipt` |
+| Zincire yazılmamış güncel ortak fişin tahsili | `test_OperatorCollectsUnsubmittedReceiptAfterVehicleStopsSigning`, `test_NewerUnsubmittedReceiptProcessedInDisputeWindow` |
+| Süre dolmadan iade yok; tek seferlik çekim ve iade | `test_Revert_RefundBeforeWindowEnds`, `test_RefundOnlyOnce`, `test_WithdrawCreditOnlyOnce` |
+| Toplam bakiyenin korunması | `testFuzz_ConservationAcrossClosurePaths`, `Invariants.t.sol` (`invariant_BalanceConserved`, `invariant_SessionBounds`) |
