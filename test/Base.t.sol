@@ -33,6 +33,7 @@ abstract contract Base is Test {
     uint256 constant VEHICLE_CAP = 2 * COLLATERAL1; // günde iki tam oturum
     uint256 constant DEPOSIT = 1 ether;
     uint64 constant DURATION = 1 hours;
+    uint64 constant DISPUTE_WINDOW = 10 minutes;
 
     uint256 opId1;
     uint256 opId2;
@@ -64,7 +65,7 @@ abstract contract Base is Test {
     }
 
     function _deploy() internal virtual returns (MonadCharge) {
-        return new MonadCharge();
+        return new MonadCharge(DISPUTE_WINDOW);
     }
 
     // ---------------- teklif yardımcıları ----------------
@@ -94,5 +95,41 @@ abstract contract Base is Test {
 
     function _open1() internal returns (uint256) {
         return _open(_offer(stId1, PRICE1), OP1_SIGNER_PK);
+    }
+
+    // ---------------- fiş yardımcıları ----------------
+
+    function _sign(uint256 pk, bytes32 digest) internal pure returns (bytes memory) {
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(pk, digest);
+        return abi.encodePacked(r, s, v);
+    }
+
+    /// @dev İstasyon ve araç imzalı rutin sayaç fişi.
+    function _meter(uint256 id, uint256 wh) internal view returns (bytes memory st, bytes memory vh) {
+        bytes32 d = hub.meterDigest(id, wh);
+        st = _sign(STATION1_PK, d);
+        vh = _sign(VEHICLE_PK, d);
+    }
+
+    /// @dev İstasyon ve araç imzalı normal kapanış onayı.
+    function _closeApproval(uint256 id, uint256 wh) internal view returns (bytes memory st, bytes memory vh) {
+        bytes32 d = hub.closeDigest(id, wh);
+        st = _sign(STATION1_PK, d);
+        vh = _sign(VEHICLE_PK, d);
+    }
+
+    function _settle(uint256 id, uint256 wh) internal {
+        (bytes memory st, bytes memory vh) = _meter(id, wh);
+        vm.prank(op1Payout);
+        hub.settle(id, wh, st, vh);
+    }
+
+    /// @dev Kontratın tuttuğu bütün MON = serbest filo bakiyeleri + kilitli teminat + çekilmemiş alacak.
+    function _assertConservation(uint256[] memory ids) internal view {
+        uint256 total = hub.fleetBalance(fleet) + hub.fleetBalance(otherFleet);
+        for (uint256 i; i < ids.length; ++i) {
+            total += hub.lockedCollateral(ids[i]) + hub.withdrawable(ids[i]);
+        }
+        assertEq(address(hub).balance, total, "conservation");
     }
 }

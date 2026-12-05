@@ -30,6 +30,18 @@ contract MonadCharge is EIP712, ReentrancyGuard {
     /// @notice Bir oturumun en kısa ömrü.
     uint64 public constant MIN_SESSION_DURATION = 5 minutes;
 
+    /// @notice İtiraz penceresinin kesin alt ve üst sınırları (dağıtımda sabitlenir).
+    uint64 public constant MIN_DISPUTE_WINDOW = 30 seconds;
+    uint64 public constant MAX_DISPUTE_WINDOW = 1 days;
+
+    /// @notice Tek taraflı kapanışta ilk talepten sonra daha yüksek bir ortak fişin sunulabileceği süre.
+    uint64 public immutable DISPUTE_WINDOW;
+
+    /// @notice Rutin sayaç fişi: istasyon ve araç aynı mesajı imzalar.
+    bytes32 public constant METER_TYPEHASH = keccak256("MeterReading(uint256 sessionId,uint256 cumulativeWh)");
+    /// @notice Normal kapanış onayı. Ayrı tip olduğu için rutin bir sayaç fişi kapanış onayı yerine kullanılamaz.
+    bytes32 public constant CLOSE_TYPEHASH = keccak256("CloseApproval(uint256 sessionId,uint256 finalWh)");
+
     bytes32 public constant OFFER_TYPEHASH = keccak256(
         "Offer(uint256 stationId,address fleet,address vehicle,uint256 pricePerWh,uint256 maxWh,uint256 expiry,uint256 nonce)"
     );
@@ -69,25 +81,33 @@ contract MonadCharge is EIP712, ReentrancyGuard {
         uint256 nonce; // operatör başına tek kullanımlık
     }
 
+    /// @notice Active → Closing (yalnızca tek taraflı kapanışta) → Closed.
     enum Status {
         None,
-        Active
+        Active,
+        Closing,
+        Closed
     }
 
+    /// @dev 7 depolama yuvasına sığacak şekilde sıkıştırılmıştır.
     struct Session {
         address fleet;
-        address vehicle; // açılışta sabitlenen araç imzacısı
-        address stationSigner; // açılışta sabitlenen istasyon imzacısı
-        address payout; // açılışta sabitlenen operatör ödeme adresi
-        uint256 operatorId;
-        uint256 stationId;
-        uint256 pricePerWh; // açılışta sabitlenir
-        uint256 maxWh;
-        uint256 collateral; // maxWh * pricePerWh, filo kasasından ayrıldı
         uint64 day; // rezervasyonun sayıldığı UTC günü
+        uint32 operatorId;
+        address vehicle; // açılışta sabitlenen araç imzacısı
         uint64 openedAt;
+        uint32 stationId;
+        address stationSigner; // açılışta sabitlenen istasyon imzacısı
         uint64 expiresAt; // oturum son tarihi
+        address payout; // açılışta sabitlenen operatör ödeme adresi
+        uint64 disputeEndsAt; // tek taraflı kapanışta itiraz penceresinin sonu
         Status status;
+        uint128 pricePerWh; // açılışta sabitlenir
+        uint64 maxWh;
+        uint64 settledWh; // zincirde mahsup edilmiş kümülatif Wh
+        uint64 closingWh; // tek taraflı kapanışta en yüksek geçerli talep
+        uint192 collateral; // maxWh * pricePerWh, filo kasasından ayrıldı
+        uint256 withdrawn; // operatörün bu oturumdan çektiği tutar
     }
 
     // ------------------------------------------------------------------
@@ -142,6 +162,11 @@ contract MonadCharge is EIP712, ReentrancyGuard {
         uint256 collateral,
         uint64 expiresAt
     );
+    event Settled(uint256 indexed sessionId, uint256 cumulativeWh, uint256 deltaWh, uint256 credited);
+    event CloseStarted(uint256 indexed sessionId, address indexed by, uint256 claimedWh, uint64 disputeEndsAt);
+    event CloseDisputed(uint256 indexed sessionId, address indexed by, uint256 claimedWh);
+    event SessionClosed(uint256 indexed sessionId, uint256 finalWh, uint256 paid, uint256 refunded, bool unilateral);
+    event CreditWithdrawn(uint256 indexed sessionId, address indexed payout, uint256 amount);
 
     // ------------------------------------------------------------------
     // Hatalar
@@ -163,9 +188,27 @@ contract MonadCharge is EIP712, ReentrancyGuard {
     error NonceAlreadyUsed();
     error InvalidOfferSignature();
     error InvalidDuration();
+    error InvalidDisputeWindow();
+    error ValueTooLarge();
+    error SessionNotActive();
+    error SessionNotClosing();
+    error SessionAlreadyClosed();
+    error SessionExpired();
+    error NotSessionParty();
+    error NotPayout();
+    error StaleReading(uint256 submittedWh, uint256 currentWh);
+    error ReadingAboveLimit(uint256 submittedWh, uint256 maxWh);
+    error InvalidStationSignature();
+    error InvalidVehicleSignature();
+    error DisputeWindowOpen(uint64 endsAt);
+    error DisputeWindowClosed();
+    error NothingToWithdraw();
     error TransferFailed();
 
-    constructor() EIP712("MonadCharge", "2") {}
+    constructor(uint64 disputeWindow) EIP712("MonadCharge", "2") {
+        if (disputeWindow < MIN_DISPUTE_WINDOW || disputeWindow > MAX_DISPUTE_WINDOW) revert InvalidDisputeWindow();
+        DISPUTE_WINDOW = disputeWindow;
+    }
 
     // ==================================================================
     // Operatör ve istasyon
@@ -173,6 +216,7 @@ contract MonadCharge is EIP712, ReentrancyGuard {
 
     function registerOperator(address payout, address offerSigner) external returns (uint256 operatorId) {
         if (payout == address(0) || offerSigner == address(0)) revert ZeroAddress();
+        if (operatorCount >= type(uint32).max) revert ValueTooLarge();
         operatorId = ++operatorCount;
         operators[operatorId] = Operator(msg.sender, payout, offerSigner, true);
         emit OperatorRegistered(operatorId, msg.sender, payout, offerSigner);
@@ -192,6 +236,7 @@ contract MonadCharge is EIP712, ReentrancyGuard {
     function registerStation(uint256 operatorId, address meterSigner) external returns (uint256 stationId) {
         if (operators[operatorId].owner != msg.sender) revert NotOperatorOwner();
         if (meterSigner == address(0)) revert ZeroAddress();
+        if (stationCount >= type(uint32).max) revert ValueTooLarge();
         stationId = ++stationCount;
         stations[stationId] = Station(operatorId, meterSigner, true);
         emit StationRegistered(stationId, operatorId, meterSigner);
@@ -260,6 +305,7 @@ contract MonadCharge is EIP712, ReentrancyGuard {
         if (duration < MIN_SESSION_DURATION || duration > MAX_SESSION_DURATION) revert InvalidDuration();
         if (block.timestamp > offer.expiry) revert OfferExpired();
         if (offer.pricePerWh == 0 || offer.maxWh == 0) revert ZeroAmount();
+        if (offer.pricePerWh > type(uint128).max || offer.maxWh > type(uint64).max) revert ValueTooLarge();
 
         (uint256 operatorId, address meterSigner, address payout) = _checkOffer(offer, operatorSig);
         (uint256 collateral, uint64 today) = _applyPolicyAndLock(offer, operatorId);
@@ -270,11 +316,11 @@ contract MonadCharge is EIP712, ReentrancyGuard {
         s.vehicle = offer.vehicle;
         s.stationSigner = meterSigner;
         s.payout = payout;
-        s.operatorId = operatorId;
-        s.stationId = offer.stationId;
-        s.pricePerWh = offer.pricePerWh;
-        s.maxWh = offer.maxWh;
-        s.collateral = collateral;
+        s.operatorId = uint32(operatorId);
+        s.stationId = uint32(offer.stationId);
+        s.pricePerWh = uint128(offer.pricePerWh);
+        s.maxWh = uint64(offer.maxWh);
+        s.collateral = uint192(collateral);
         s.day = today;
         s.openedAt = uint64(block.timestamp);
         s.expiresAt = uint64(block.timestamp) + duration;
@@ -323,6 +369,112 @@ contract MonadCharge is EIP712, ReentrancyGuard {
     }
 
     // ==================================================================
+    // Çift imzalı fiş ve mahsup
+    // ==================================================================
+
+    /// @notice İstasyon ve aracın ortak imzaladığı kümülatif sayaç fişini mahsup eder.
+    ///         Önceki değerden sonraki fark yalnızca bu oturumun çekilebilir alacağına yazılır;
+    ///         ortak filo kasasına dokunulmaz (teminat açılışta ayrılmıştır).
+    /// @dev Herkes gönderebilir; güvenlik iki imzadan gelir. Normalde operatör gönderir ve gas'ı öder.
+    function settle(uint256 sessionId, uint256 cumulativeWh, bytes calldata stationSig, bytes calldata vehicleSig)
+        external
+    {
+        Session storage s = _sessions[sessionId];
+        if (s.status != Status.Active) revert SessionNotActive();
+        if (block.timestamp > s.expiresAt) revert SessionExpired();
+        if (cumulativeWh <= s.settledWh) revert StaleReading(cumulativeWh, s.settledWh);
+        if (cumulativeWh > s.maxWh) revert ReadingAboveLimit(cumulativeWh, s.maxWh);
+        _verifyPair(s, meterDigest(sessionId, cumulativeWh), stationSig, vehicleSig);
+
+        uint256 deltaWh = cumulativeWh - s.settledWh;
+        s.settledWh = uint64(cumulativeWh);
+        emit Settled(sessionId, cumulativeWh, deltaWh, deltaWh * s.pricePerWh);
+    }
+
+    /// @notice Operatör, oturumun mahsup edilmiş ama henüz çekilmemiş alacağını ayrı bir işlemle çeker.
+    function withdrawCredit(uint256 sessionId) external nonReentrant returns (uint256 amount) {
+        Session storage s = _sessions[sessionId];
+        if (msg.sender != s.payout) revert NotPayout();
+        amount = uint256(s.settledWh) * s.pricePerWh - s.withdrawn;
+        if (amount == 0) revert NothingToWithdraw();
+        s.withdrawn += amount;
+        _send(msg.sender, amount);
+        emit CreditWithdrawn(sessionId, msg.sender, amount);
+    }
+
+    // ==================================================================
+    // Kapanış
+    // ==================================================================
+
+    /// @notice Normal kapanış: iki taraf ayrı bir EIP-712 CloseApproval(sessionId, finalWh) imzalar.
+    ///         Kalan fark alacağa yazılır, kullanılmayan teminat hemen filo kasasına döner.
+    ///         Tek taraflı kapanış sürerken de (Closing) iki taraf anlaşırsa itiraz beklenmeden kapatılabilir.
+    /// @dev Normalde araç gönderir ve gas'ı öder.
+    function closeWithApproval(uint256 sessionId, uint256 finalWh, bytes calldata stationSig, bytes calldata vehicleSig)
+        external
+    {
+        Session storage s = _sessions[sessionId];
+        Status st = s.status;
+        if (st != Status.Active && st != Status.Closing) revert SessionNotActive();
+        uint256 floor = st == Status.Closing ? s.closingWh : s.settledWh;
+        if (finalWh < floor) revert StaleReading(finalWh, floor);
+        if (finalWh > s.maxWh) revert ReadingAboveLimit(finalWh, s.maxWh);
+        _verifyPair(s, closeDigest(sessionId, finalWh), stationSig, vehicleSig);
+
+        _finalize(s, sessionId, finalWh, false);
+    }
+
+    /// @notice Tek taraflı kapanış. Oturumun bir tarafı (araç, filo, operatör ödeme adresi veya istasyon imzacısı)
+    ///         elindeki en güncel çift imzalı sayaç fişini sunar ve sabit DISPUTE_WINDOW süresini başlatır.
+    ///         `cumulativeWh == settledWh` ise imza gerekmez (zincirdeki son değerle kapanış talebi).
+    /// @dev Gas'ı talebi gönderen taraf öder.
+    function startClose(uint256 sessionId, uint256 cumulativeWh, bytes calldata stationSig, bytes calldata vehicleSig)
+        external
+    {
+        Session storage s = _sessions[sessionId];
+        if (s.status != Status.Active) revert SessionNotActive();
+        if (msg.sender != s.vehicle && msg.sender != s.fleet && msg.sender != s.payout && msg.sender != s.stationSigner)
+        revert NotSessionParty();
+
+        if (cumulativeWh != s.settledWh) {
+            if (cumulativeWh < s.settledWh) revert StaleReading(cumulativeWh, s.settledWh);
+            if (cumulativeWh > s.maxWh) revert ReadingAboveLimit(cumulativeWh, s.maxWh);
+            _verifyPair(s, meterDigest(sessionId, cumulativeWh), stationSig, vehicleSig);
+        }
+
+        uint64 endsAt = uint64(block.timestamp) + DISPUTE_WINDOW;
+        s.status = Status.Closing;
+        s.closingWh = uint64(cumulativeWh);
+        s.disputeEndsAt = endsAt;
+        emit CloseStarted(sessionId, msg.sender, cumulativeWh, endsAt);
+    }
+
+    /// @notice İtiraz: pencere açıkken daha yüksek geçerli bir çift imzalı fiş sunulur. Pencere uzamaz.
+    /// @dev Gas'ı itirazı gönderen öder (genelde zincire henüz yazılmamış fişi elinde tutan operatör).
+    function dispute(uint256 sessionId, uint256 cumulativeWh, bytes calldata stationSig, bytes calldata vehicleSig)
+        external
+    {
+        Session storage s = _sessions[sessionId];
+        if (s.status != Status.Closing) revert SessionNotClosing();
+        if (block.timestamp >= s.disputeEndsAt) revert DisputeWindowClosed();
+        if (cumulativeWh <= s.closingWh) revert StaleReading(cumulativeWh, s.closingWh);
+        if (cumulativeWh > s.maxWh) revert ReadingAboveLimit(cumulativeWh, s.maxWh);
+        _verifyPair(s, meterDigest(sessionId, cumulativeWh), stationSig, vehicleSig);
+
+        s.closingWh = uint64(cumulativeWh);
+        emit CloseDisputed(sessionId, msg.sender, cumulativeWh);
+    }
+
+    /// @notice Pencere dolunca en güncel geçerli fiş üzerinden hesaplaşır ve kullanılmayan teminatı bir kez iade eder.
+    /// @dev Herkes çağırabilir; gas'ı gönderen öder.
+    function finalizeClose(uint256 sessionId) external {
+        Session storage s = _sessions[sessionId];
+        if (s.status != Status.Closing) revert SessionNotClosing();
+        if (block.timestamp < s.disputeEndsAt) revert DisputeWindowOpen(s.disputeEndsAt);
+        _finalize(s, sessionId, s.closingWh, true);
+    }
+
+    // ==================================================================
     // Görünümler
     // ==================================================================
 
@@ -336,8 +488,29 @@ contract MonadCharge is EIP712, ReentrancyGuard {
         return _hashTypedDataV4(keccak256(abi.encode(OFFER_TYPEHASH, offer)));
     }
 
+    function meterDigest(uint256 sessionId, uint256 cumulativeWh) public view returns (bytes32) {
+        return _hashTypedDataV4(keccak256(abi.encode(METER_TYPEHASH, sessionId, cumulativeWh)));
+    }
+
+    function closeDigest(uint256 sessionId, uint256 finalWh) public view returns (bytes32) {
+        return _hashTypedDataV4(keccak256(abi.encode(CLOSE_TYPEHASH, sessionId, finalWh)));
+    }
+
     function getSession(uint256 sessionId) external view returns (Session memory) {
         return _sessions[sessionId];
+    }
+
+    /// @notice Operatörün bu oturumdan şu anda çekebileceği tutar.
+    function withdrawable(uint256 sessionId) external view returns (uint256) {
+        Session storage s = _sessions[sessionId];
+        return uint256(s.settledWh) * s.pricePerWh - s.withdrawn;
+    }
+
+    /// @notice Oturumda hâlâ kilitli olan (mahsup edilmemiş, iade edilmemiş) teminat.
+    function lockedCollateral(uint256 sessionId) public view returns (uint256) {
+        Session storage s = _sessions[sessionId];
+        if (s.status != Status.Active && s.status != Status.Closing) return 0;
+        return uint256(s.collateral) - uint256(s.settledWh) * s.pricePerWh;
     }
 
     /// @notice Aracın bugün açabileceği en fazla ek teminat (araç ve filo limitlerinin küçüğü).
@@ -374,6 +547,32 @@ contract MonadCharge is EIP712, ReentrancyGuard {
 
         vehicleReservedOnDay[fleet][vehicle][day] = vUsed + amount;
         fleetReservedOnDay[fleet][day] = fUsed + amount;
+    }
+
+    /// @dev İstasyon ve araç imzalarını açılışta sabitlenen anahtarlara karşı doğrular.
+    function _verifyPair(Session storage s, bytes32 digest, bytes calldata stationSig, bytes calldata vehicleSig)
+        internal
+        view
+    {
+        (address st,,) = digest.tryRecover(stationSig);
+        if (st == address(0) || st != s.stationSigner) revert InvalidStationSignature();
+        (address vh,,) = digest.tryRecover(vehicleSig);
+        if (vh == address(0) || vh != s.vehicle) revert InvalidVehicleSignature();
+    }
+
+    /// @dev Son değeri alacağa yazar, kullanılmayan teminatı filo kasasına bir kez iade eder
+    ///      ve iade edilen kısmı açılış gününün rezervasyonundan düşer.
+    function _finalize(Session storage s, uint256 sessionId, uint256 finalWh, bool unilateral) internal {
+        s.settledWh = uint64(finalWh);
+        s.status = Status.Closed;
+
+        uint256 paid = finalWh * s.pricePerWh;
+        uint256 refund = uint256(s.collateral) - paid;
+        fleetBalance[s.fleet] += refund;
+        vehicleReservedOnDay[s.fleet][s.vehicle][s.day] -= refund;
+        fleetReservedOnDay[s.fleet][s.day] -= refund;
+
+        emit SessionClosed(sessionId, finalWh, paid, refund, unilateral);
     }
 
     function _emitOpened(uint256 sessionId, Session storage s) internal {
