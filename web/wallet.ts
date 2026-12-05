@@ -70,6 +70,12 @@ export class FleetWallet {
       const code = (e as { code?: number; data?: { originalError?: { code?: number } } }).code ??
         (e as { data?: { originalError?: { code?: number } } }).data?.originalError?.code;
       if (code !== 4902) throw e;
+      if (this.chain.id !== monadTestnet.id) {
+        throw new Error(
+          "Bu demo yerel Anvil ağında çalışıyor; MetaMask HTTPS olmayan yerel ağı ekleyemez. " +
+            "Demoyu `npm run demo -- --network testnet` ile başlatın.",
+        );
+      }
       await this.eth.request({
         method: "wallet_addEthereumChain",
         params: [
